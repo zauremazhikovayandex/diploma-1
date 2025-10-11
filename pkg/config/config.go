@@ -1,8 +1,10 @@
 package config
 
 import (
+	"flag"
 	"fmt"
 	_ "github.com/lib/pq"
+	"os"
 	"time"
 )
 
@@ -12,6 +14,7 @@ type Config struct {
 	ServiceName        string
 	Env                string
 	ServerAddr         string
+	BaseURL            string
 	JWTCookieName      string
 	JWTSecretKey       string
 	JWTTokenExp        time.Duration
@@ -22,37 +25,56 @@ type Config struct {
 }
 
 type DBConfig struct {
-	Database  string `json:"database"`
-	User      string `json:"user"`
-	Password  string `json:"password"`
-	Host      string `json:"host"`
-	Port      int    `json:"port"`
-	PoolSize  int    `json:"poolSize"`
-	DBTimeout int    `json:"db-timeout"`
-}
-
-func GetDBConfig() *DBConfig {
-	config := DBConfig{
-		Database:  "aviato",
-		User:      "postgres",
-		Password:  "postgres",
-		Host:      "localhost",
-		Port:      5432,
-		PoolSize:  50,
-		DBTimeout: 5000,
-	}
-	return &config
+	DatabaseUri string `json:"database-uri"`
+	PoolSize    int    `json:"poolSize"`
+	DBTimeout   int    `json:"db-timeout"`
 }
 
 func InitConfig() {
+	// Парсим флаги во временные переменные
+	baseURLFlag := flag.String("a", "", "base URL for short links")
+	dbConfigFlag := flag.String("d", "", "base URL for short links")
+	flag.Parse()
+
+	// Устанавливаем значения по умолчанию
+	baseURL := "http://localhost:8080"
+	dbUri := fmt.Sprintf(
+		"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
+		"localhost", 5432, "postgres", "postgres", "aviato",
+	)
+
+	if *baseURLFlag != "" {
+		baseURL = *baseURLFlag
+	}
+
+	if *dbConfigFlag != "" {
+		dbUri = *dbConfigFlag
+	}
+
+	// Окружением (имеет самый высокий приоритет)
+	if env := os.Getenv("RUN_ADDRESS"); env != "" {
+		baseURL = env
+	}
+
+	if env := os.Getenv("DATABASE_URI"); env != "" {
+		dbUri = env
+	}
+
+	dbConfig := DBConfig{
+		DatabaseUri: dbUri,
+		PoolSize:    50,
+		DBTimeout:   5000,
+	}
+
 	AppConfig = &Config{
+		ServerAddr:         ":8080",
 		ServiceName:        fmt.Sprintf("Diploma-1"),
 		Env:                "prod",
-		ServerAddr:         ":8080",
+		BaseURL:            baseURL,
 		JWTCookieName:      "auth_token",
 		JWTSecretKey:       "supersecretkey",
 		JWTTokenExp:        time.Hour * 720,
-		DBConfig:           GetDBConfig(),
+		DBConfig:           &dbConfig,
 		AccrualBaseURL:     "http://accrual:8080",
 		AccrualHTTPTimeout: 3 * time.Second,
 		AccrualRPM:         60,

@@ -70,7 +70,6 @@ func main() {
 		Addr:    config.AppConfig.ServerAddr,
 		Handler: rout,
 	}
-	log.Printf("Starting server on port %s", config.AppConfig.ServerAddr)
 	if err := Srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}

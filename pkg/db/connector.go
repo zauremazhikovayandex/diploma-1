@@ -27,12 +27,7 @@ func SqlInstance() (*SqlConnection, error) {
 	timeout := time.Duration(cfg.DBTimeout) * time.Millisecond // ← умножаем ОДИН раз
 
 	once.Do(func() {
-		connStr := fmt.Sprintf(
-			"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
-			cfg.Host, cfg.Port, cfg.User, cfg.Password, cfg.Database,
-		)
-
-		pgCfg, err := pgxpool.ParseConfig(connStr)
+		pgCfg, err := pgxpool.ParseConfig(cfg.DatabaseUri)
 		if err != nil {
 			initErr = err
 			return
