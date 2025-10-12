@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -32,6 +34,23 @@ func waitForShutdown() {
 	}
 }
 
+func addrFromBaseURL(raw, fallback string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return fallback // например ":8080"
+	}
+	host := u.Hostname()
+	port := u.Port()
+	if port == "" {
+		if u.Scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(host, port)
+}
+
 func main() {
 
 	// Init Config
@@ -41,9 +60,11 @@ func main() {
 	_ = logger.New("info")
 
 	// Init Postgres
-	conn, err := db.SqlInstance()
-	if conn == nil || err != nil {
-		log.Fatal("Error connecting to database")
+	instance, err := db.SqlInstance()
+	if err != nil {
+		fmt.Println("DB prepare issues", err)
+	} else {
+		db.PrepareDB(instance)
 	}
 
 	// Gracefully shutting down
@@ -66,8 +87,9 @@ func main() {
 	rout.POST("/api/user/orders", handlers.PostOrders)
 	rout.POST("/api/user/balance/withdraw", handlers.PostWithdraw)
 
+	addr := addrFromBaseURL(config.AppConfig.BaseURL, config.AppConfig.ServerAddr)
 	Srv := &http.Server{
-		Addr:    config.AppConfig.ServerAddr,
+		Addr:    addr,
 		Handler: rout,
 	}
 	if err := Srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
