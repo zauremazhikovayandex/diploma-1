@@ -34,32 +34,31 @@ var ErrLoginNotExists = errors.New("login does not exist")
 var ErrIncorrectPassword = errors.New("incorrect password")
 var ErrInvalidCredentials = errors.New("invalid credentials")
 
-func SetTokenCookie(c *gin.Context, w http.ResponseWriter, login string) (string, error) {
-	conf := config.AppConfig
-	token, err := GenerateJWTToken(login)
+func SetTokenCookie(c *gin.Context, cfg *config.Config, w http.ResponseWriter, login string) (string, error) {
+	token, err := GenerateJWTToken(login, cfg)
 	if err != nil {
 		return "", err
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:     conf.JWTCookieName,
+		Name:     cfg.JWTCookieName,
 		Value:    token,
 		Path:     "/",
-		Expires:  time.Now().Add(conf.JWTTokenExp),
+		Expires:  time.Now().Add(cfg.JWTTokenExp),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   conf.Env == "prod",
+		Secure:   cfg.Env == "prod",
 	})
 	c.Header("Authorization", "Bearer "+token)
 	return token, nil
 }
 
-func CreateUser(ctx context.Context, login string, password string) error {
+func CreateUser(ctx context.Context, conn *db.SqlConnection, login string, password string) error {
 
 	hashedPass, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return err
 	}
-	_, err = db.ExecuteDBExec(ctx,
+	_, err = db.ExecuteDBExec(ctx, conn,
 		"INSERT INTO logins (login, password_hash) VALUES ($1, $2)", login, string(hashedPass),
 	)
 	if err != nil {
@@ -72,9 +71,9 @@ func CreateUser(ctx context.Context, login string, password string) error {
 	return nil
 }
 
-func AuthenticateUser(ctx context.Context, login, password string) error {
+func AuthenticateUser(ctx context.Context, conn *db.SqlConnection, login, password string) error {
 	// Берём только хэш
-	row, err := db.ExecuteDBQuery(ctx, "SELECT password_hash FROM logins WHERE login = $1 LIMIT 1", login)
+	row, err := db.ExecuteDBQuery(ctx, conn, "SELECT password_hash FROM logins WHERE login = $1 LIMIT 1", login)
 	if err != nil {
 		return err
 	}

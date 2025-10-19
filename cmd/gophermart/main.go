@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"diploma-1/internal/auth"
 	"diploma-1/internal/handlers"
 	"diploma-1/pkg/config"
@@ -17,20 +18,30 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 )
 
-func waitForShutdown() {
+func waitForShutdown(srv *http.Server, closeDB func()) {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 	fmt.Println("Gracefully shutting down...")
 
-	// Shutdown PG
-	conn, err := db.SqlInstance()
-	if conn == nil || err != nil {
-		logger.Log.Error(&message.LogMessage{Message: "Error closing database"})
-	} else {
-		conn.CloseSqlInstance()
+	// Останавливаем HTTP-сервер с таймаутом
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(ctx); err != nil {
+		// Если graceful не успел — принудительно закрываем
+		fmt.Printf("HTTP server shutdown error: %v\n", err)
+		if cerr := srv.Close(); cerr != nil {
+			fmt.Printf("HTTP server close error: %v\n", cerr)
+		}
+	}
+
+	// Закрываем БД
+	if closeDB != nil {
+		closeDB()
 	}
 }
 
@@ -54,44 +65,56 @@ func addrFromBaseURL(raw, fallback string) string {
 func main() {
 
 	// Init Config
-	config.InitConfig()
+	cfg := config.InitConfig()
 
 	// Init logger
 	_ = logger.New("info")
 
 	// Init Postgres
-	instance, err := db.SqlInstance()
+	instance, err := db.SqlInstance(cfg.DBConfig)
 	if err != nil {
 		fmt.Println("DB prepare issues", err)
 	} else {
 		db.PrepareDB(instance)
 	}
 
-	// Gracefully shutting down
-	go waitForShutdown()
+	api := handlers.New(handlers.Deps{
+		Cfg: cfg,
+		DB:  instance,
+	})
 
 	// Start app
 	gin.SetMode(gin.ReleaseMode)
 	rout := gin.New()
 	rout.Use(gin.Recovery())
-	rout.Use(auth.MiddlewareAuth())
-	rout.GET("health", handlers.GetHealthCheck)
+	rout.Use(auth.MiddlewareAuth(cfg))
+	rout.GET("health", api.GetHealthCheck)
 
-	rout.GET("/api/user/orders", handlers.GetOrders)
-	rout.GET("/api/user/balance", handlers.GetBalance)
-	rout.GET("/api/user/withdrawals", handlers.GetWithdrawals)
-	rout.GET("/api/orders/:number", handlers.GetAccrualByNumber)
+	rout.GET("/api/user/orders", api.GetOrders)
+	rout.GET("/api/user/balance", api.GetBalance)
+	rout.GET("/api/user/withdrawals", api.GetWithdrawals)
+	rout.GET("/api/orders/:number", api.GetAccrualByNumber)
 
-	rout.POST("/api/user/register", handlers.PostRegister)
-	rout.POST("/api/user/login", handlers.PostLogin)
-	rout.POST("/api/user/orders", handlers.PostOrders)
-	rout.POST("/api/user/balance/withdraw", handlers.PostWithdraw)
+	rout.POST("/api/user/register", api.PostRegister)
+	rout.POST("/api/user/login", api.PostLogin)
+	rout.POST("/api/user/orders", api.PostOrders)
+	rout.POST("/api/user/balance/withdraw", api.PostWithdraw)
 
-	addr := addrFromBaseURL(config.AppConfig.BaseURL, config.AppConfig.ServerAddr)
+	addr := addrFromBaseURL(cfg.BaseURL, cfg.ServerAddr)
 	Srv := &http.Server{
 		Addr:    addr,
 		Handler: rout,
 	}
+
+	// Gracefully shutting down
+	go waitForShutdown(Srv, func() {
+		if instance == nil {
+			logger.Log.Error(&message.LogMessage{Message: "DB instance is nil on shutdown"})
+			return
+		}
+		instance.CloseSqlInstance()
+	})
+
 	if err := Srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}

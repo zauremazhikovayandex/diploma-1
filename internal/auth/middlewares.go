@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"diploma-1/pkg/config"
 	"github.com/gin-gonic/gin"
 	"net/http"
 	"strings"
@@ -25,7 +26,7 @@ func isPublicPath(path string) bool {
 	return path == "health"
 }
 
-func MiddlewareAuth() gin.HandlerFunc {
+func MiddlewareAuth(cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if isPublicPath(c.Request.URL.Path) {
 			c.Next()
@@ -36,7 +37,7 @@ func MiddlewareAuth() gin.HandlerFunc {
 		var login string
 		var err error
 
-		if t, e := parseTokenFromCookie(c.Request); e == nil {
+		if t, e := parseTokenFromCookie(c.Request, cfg); e == nil {
 			rawToken = t
 		} else {
 			if t, e2 := parseTokenFromAuthHeader(c.Request); e2 == nil {
@@ -49,14 +50,14 @@ func MiddlewareAuth() gin.HandlerFunc {
 			return
 		}
 
-		login, err = parseLoginFromToken(rawToken)
+		login, err = parseLoginFromToken(rawToken, cfg)
 		if err != nil || strings.TrimSpace(login) == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 			return
 		}
 
 		// Скользящее продление — при необходимости можно выключить.
-		_, _ = SetTokenCookie(c, c.Writer, login)
+		_, _ = SetTokenCookie(c, cfg, c.Writer, login)
 
 		// Кладём login в контекст
 		ctx := context.WithValue(c.Request.Context(), UserLoginKey, login)

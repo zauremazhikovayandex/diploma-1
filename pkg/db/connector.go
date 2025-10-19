@@ -17,13 +17,12 @@ type SqlConnection struct {
 }
 
 var (
-	inst *SqlConnection
+	Inst *SqlConnection
 	once sync.Once
 )
 
-func SqlInstance() (*SqlConnection, error) {
+func SqlInstance(cfg *config.DBConfig) (*SqlConnection, error) {
 	var initErr error
-	cfg := config.AppConfig.DBConfig
 	timeout := time.Duration(cfg.DBTimeout) * time.Millisecond // ← умножаем ОДИН раз
 
 	once.Do(func() {
@@ -50,16 +49,16 @@ func SqlInstance() (*SqlConnection, error) {
 			initErr = fmt.Errorf("failed ping: %w", err)
 			return
 		}
-		inst = &SqlConnection{
+		Inst = &SqlConnection{
 			PgSql:   dbPool,
 			Timeout: timeout,
 		}
 	})
 
-	if initErr != nil || inst == nil {
+	if initErr != nil || Inst == nil {
 		return nil, initErr
 	}
-	return inst, nil
+	return Inst, nil
 }
 
 func (s *SqlConnection) CloseSqlInstance() {

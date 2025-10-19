@@ -9,21 +9,19 @@ import (
 	"time"
 )
 
-func GenerateJWTToken(login string) (string, error) {
-	conf := config.AppConfig
+func GenerateJWTToken(login string, cfg *config.Config) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, Claims{
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(conf.JWTTokenExp)),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(cfg.JWTTokenExp)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
 		Login: login,
 	})
-	return token.SignedString([]byte(conf.JWTSecretKey))
+	return token.SignedString([]byte(cfg.JWTSecretKey))
 }
 
-func parseTokenFromCookie(r *http.Request) (string, error) {
-	conf := config.AppConfig
-	c, err := r.Cookie(conf.JWTCookieName)
+func parseTokenFromCookie(r *http.Request, cfg *config.Config) (string, error) {
+	c, err := r.Cookie(cfg.JWTCookieName)
 	if err != nil || c == nil || c.Value == "" {
 		return "", errors.New("no cookie")
 	}
@@ -42,14 +40,13 @@ func parseTokenFromAuthHeader(r *http.Request) (string, error) {
 	return parts[1], nil
 }
 
-func parseLoginFromToken(raw string) (string, error) {
-	conf := config.AppConfig
+func parseLoginFromToken(raw string, cfg *config.Config) (string, error) {
 	claims := &Claims{}
 	token, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (interface{}, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok || t.Method.Alg() != jwt.SigningMethodHS256.Alg() {
 			return nil, errors.New("unexpected signing method")
 		}
-		return []byte(conf.JWTSecretKey), nil
+		return []byte(cfg.JWTSecretKey), nil
 	})
 	if err != nil || !token.Valid {
 		return "", errors.New("invalid token")

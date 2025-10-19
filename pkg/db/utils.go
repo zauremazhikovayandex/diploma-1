@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v4/pgxpool"
 )
 
-// Возвращает все строки: каждая строка — []any со значениями всех колонок.
+// SelectWithTimeout Возвращает все строки: каждая строка — []any со значениями всех колонок.
 func SelectWithTimeout(ctx context.Context, pool *pgxpool.Pool, queryTimeout time.Duration, query string, args ...any) ([][]any, error) {
 	timeoutCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
@@ -32,7 +32,7 @@ func SelectWithTimeout(ctx context.Context, pool *pgxpool.Pool, queryTimeout tim
 	return results, nil
 }
 
-// Вернуть только первую строку (или nil, если строк нет).
+// SelectOneWithTimeout Вернуть только первую строку (или nil, если строк нет).
 func SelectOneWithTimeout(ctx context.Context, pool *pgxpool.Pool, queryTimeout time.Duration, query string, args ...any) ([]any, error) {
 	rows, err := SelectWithTimeout(ctx, pool, queryTimeout, query, args...)
 	if err != nil {
@@ -44,25 +44,17 @@ func SelectOneWithTimeout(ctx context.Context, pool *pgxpool.Pool, queryTimeout 
 	return rows[0], nil
 }
 
-// Универсальный вызов SELECT: все строки.
-func ExecuteDBQueryAll(ctx context.Context, query string, params ...any) ([][]any, error) {
-	db, err := SqlInstance()
-	if err != nil {
-		return nil, err
-	}
-	return SelectWithTimeout(ctx, db.PgSql, db.Timeout, query, params...)
+// ExecuteDBQueryAll Универсальный вызов SELECT: все строки.
+func ExecuteDBQueryAll(ctx context.Context, conn *SqlConnection, query string, params ...any) ([][]any, error) {
+	return SelectWithTimeout(ctx, conn.PgSql, conn.Timeout, query, params...)
 }
 
-// Универсальный вызов SELECT: только первая строка.
-func ExecuteDBQuery(ctx context.Context, query string, params ...any) ([]any, error) {
-	db, err := SqlInstance()
-	if err != nil {
-		return nil, err
-	}
-	return SelectOneWithTimeout(ctx, db.PgSql, db.Timeout, query, params...)
+// ExecuteDBQuery Универсальный вызов SELECT: только первая строка.
+func ExecuteDBQuery(ctx context.Context, conn *SqlConnection, query string, params ...any) ([]any, error) {
+	return SelectOneWithTimeout(ctx, conn.PgSql, conn.Timeout, query, params...)
 }
 
-// Для INSERT/UPDATE/DELETE без возврата строк (без RETURNING)
+// ExecWithTimeout Для INSERT/UPDATE/DELETE без возврата строк (без RETURNING)
 func ExecWithTimeout(ctx context.Context, pool *pgxpool.Pool, queryTimeout time.Duration, query string, args ...any) (int64, error) {
 	timeoutCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
@@ -74,10 +66,6 @@ func ExecWithTimeout(ctx context.Context, pool *pgxpool.Pool, queryTimeout time.
 	return ct.RowsAffected(), nil
 }
 
-func ExecuteDBExec(ctx context.Context, query string, params ...any) (int64, error) {
-	db, err := SqlInstance()
-	if err != nil {
-		return 0, err
-	}
-	return ExecWithTimeout(ctx, db.PgSql, db.Timeout, query, params...)
+func ExecuteDBExec(ctx context.Context, conn *SqlConnection, query string, params ...any) (int64, error) {
+	return ExecWithTimeout(ctx, conn.PgSql, Inst.Timeout, query, params...)
 }

@@ -6,8 +6,8 @@ import (
 	"strconv"
 )
 
-func GetUserIDByLogin(ctx context.Context, login string) (int64, error) {
-	row, err := db.ExecuteDBQuery(ctx, "SELECT id FROM logins WHERE login=$1 LIMIT 1", login)
+func GetUserIDByLogin(ctx context.Context, conn *db.SqlConnection, login string) (int64, error) {
+	row, err := db.ExecuteDBQuery(ctx, conn, "SELECT id FROM logins WHERE login=$1 LIMIT 1", login)
 	if err != nil || row == nil {
 		return 0, err
 	}

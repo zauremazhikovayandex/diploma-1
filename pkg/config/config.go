@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-var AppConfig *Config
-
 type Config struct {
 	ServiceName        string
 	Env                string
@@ -30,7 +28,7 @@ type DBConfig struct {
 	DBTimeout   int    `json:"db-timeout"`
 }
 
-func InitConfig() {
+func InitConfig() *Config {
 	// Парсим флаги во временные переменные
 	baseURLFlag := flag.String("a", "", "base URL for short links")
 	dbConfigFlag := flag.String("d", "", "base URL for short links")
@@ -66,7 +64,7 @@ func InitConfig() {
 		DBTimeout:   5000,
 	}
 
-	AppConfig = &Config{
+	return &Config{
 		ServerAddr:         ":8080",
 		ServiceName:        fmt.Sprintf("Diploma-1"),
 		Env:                "prod",
@@ -76,7 +74,7 @@ func InitConfig() {
 		JWTTokenExp:        time.Hour * 720,
 		DBConfig:           &dbConfig,
 		AccrualBaseURL:     "http://accrual:8080",
-		AccrualHTTPTimeout: 3 * time.Second,
+		AccrualHTTPTimeout: 30 * time.Second,
 		AccrualRPM:         60,
 	}
 }
